@@ -499,6 +499,7 @@ export interface Preset {
 
 // Índice 0 = Mi grave (6ª corda)
 export const PRESETS: Preset[] = [
+  { label: "C", voicing: [null, 3, 2, 0, 1, 0] },
   { label: "G9/B", voicing: [null, 2, 3, 2, 3, 3] },
   { label: "Dm7(11)", voicing: [null, null, 0, 0, 1, 1] },
   { label: "Ealt", voicing: [0, null, 0, 1, 1, 3] },
