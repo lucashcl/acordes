@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Geist Sans", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+  --bg: #fbfbfa;
+  --fg: #171717;
+  --muted: #8a8a87;
+  --faint: #c9c9c5;
+  --line: #e6e6e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0f0f;
+    --fg: #ededec;
+    --muted: #7d7d7a;
+    --faint: #3d3d3b;
+    --line: #262625;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --fg: #ededec;
+  --muted: #7d7d7a;
+  --faint: #3d3d3b;
+  --line: #262625;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.4s var(--ease-out-soft),
+    color 0.4s var(--ease-out-soft);
+}
+
+body {
+  overflow-x: hidden;
+}
+
+/* Glifos ♯ ♭ com fallback que os tem */
+.acc {
+  font-family: "Geist Sans", "Geist", "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+  }
+}
