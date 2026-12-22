@@ -210,9 +210,6 @@ export function analyzeRoot(root: number, pcs: number[], bass: number): Candidat
           if (n11) parens.push("11");
           if (n13) parens.push("13");
         }
-        if (quality === "m13" && n11) {
-          /* 11 implícita */
-        }
         nonDomAlts({ "♭13": 6, "♯11": 6 });
       }
     } else if (third === "sus4") {
@@ -228,6 +225,7 @@ export function analyzeRoot(root: number, pcs: number[], bass: number): Candidat
     } else {
       quality = "7";
       parens.push("no3");
+      if (n13) parens.push("13");
       nonDomAlts();
       score -= 12;
     }
@@ -249,12 +247,20 @@ export function analyzeRoot(root: number, pcs: number[], bass: number): Candidat
       score -= 3;
     } else if (third === "sus4") {
       quality = n9 ? "maj9sus4" : "maj7sus4";
+      if (n13) parens.push("13");
       nonDomAlts();
       score -= 7;
     } else {
-      quality = n9 ? "maj9" : "maj7";
-      if (third === "none") parens.push("no3"), (score -= 12);
-      else score -= 7; // sus2 + 7M: o 2 vira 9
+      if (third === "sus2") {
+        quality = "maj7sus2";
+        score -= 7;
+      } else {
+        quality = "maj7";
+        parens.push("no3");
+        score -= 12;
+      }
+      if (n11) parens.push("11");
+      if (n13) parens.push("13");
       nonDomAlts();
     }
   } else if (seventh === "d7") {
@@ -267,7 +273,11 @@ export function analyzeRoot(root: number, pcs: number[], bass: number): Candidat
     // Tríades, sextas e add
     if (third === "M" || third === "m") {
       const m = third === "m" ? "m" : "";
-      if (fifth === "#5") (quality = "+"), (score -= 4);
+      if (fifth === "#5") {
+        quality = "+";
+        score -= 4;
+        if (sixth) parens.push("add13"), (score -= 3);
+      }
       else if (fifth === "b5") (quality = "°"), (score -= 3);
       else if (sixth) quality = m + (n9 ? "6/9" : "6");
       else quality = m;
@@ -294,11 +304,15 @@ export function analyzeRoot(root: number, pcs: number[], bass: number): Candidat
         score -= 2;
       } else {
         parens.push("no3");
+        if (sixth) parens.push("add13");
         nonDomAlts();
         score -= 12;
       }
     }
   }
+
+  // 7M junto da ♭7: já penalizada acima, mas precisa aparecer no nome
+  if (clash) parens.push("maj7");
 
   if (fifth === null && !isAlt && seventh !== "d7" && quality !== "5") score -= 2;
 
