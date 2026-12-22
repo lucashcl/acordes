@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { animate } from "motion";
 import { Fretboard, type LabelMode } from "./components/Fretboard";
 import { ChordDisplay } from "./components/ChordDisplay";
@@ -7,6 +7,7 @@ import { pluck } from "./audio";
 import { spring } from "./fx";
 import { renderChordPng } from "./chordImage";
 import { buildShareUrl } from "./urlState";
+import { createPopover } from "./popover";
 import { createVoicing } from "./voicing";
 
 type Theme = "light" | "dark";
@@ -100,10 +101,7 @@ export default function App() {
     }
   };
 
-  /** Copia a URL com o acorde atual para a área de transferência. */
-  const copyLink = async (): Promise<void> => {
-    const v = voicing();
-    const url = buildShareUrl(v);
+  const copyLink = async (url: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -118,6 +116,41 @@ export default function App() {
     }
   };
 
+  // Confirmação breve no lugar da legenda, venha a ação do menu ou do atalho
+  const [status, setStatus] = createSignal("");
+  let statusTimer: number | undefined;
+  onCleanup(() => clearTimeout(statusTimer));
+  const notify = (text: string) => {
+    setStatus(text);
+    clearTimeout(statusTimer);
+    statusTimer = window.setTimeout(() => setStatus(""), 1600);
+  };
+  const runCopyImage = async () => notify((await copyImage()) === "copied" ? "imagem copiada" : "imagem salva");
+
+  /** Abre o compartilhamento do sistema com o link do acorde; sem suporte, copia o link. */
+  const share = async () => {
+    const a = analysis();
+    if (a.kind === "empty") return;
+    const url = buildShareUrl(voicing());
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: formatName(a.kind === "chord" ? a.best.name : a.name), url });
+        return;
+      } catch (e) {
+        // Cancelar, ou acionar de novo com o painel aberto, não é falha
+        if (e instanceof DOMException && (e.name === "AbortError" || e.name === "InvalidStateError")) return;
+      }
+    }
+    await copyLink(url);
+    notify("link copiado");
+  };
+
+  // Botão clicado com mouse/toque não retém o foco, senão o Espaço o aciona de novo em vez de tocar.
+  // detail === 0 é ativação por teclado, que mantém o foco.
+  const releaseFocus = (e: MouseEvent) => {
+    if (e.detail > 0) (e.target as Element).closest("button")?.blur();
+  };
+
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -126,8 +159,8 @@ export default function App() {
         e.preventDefault();
         strum();
       } else if (e.key === "Escape" || e.key === "Backspace") clear();
-      else if (e.key.toLowerCase() === "c" && !empty()) void copyImage();
-      else if (e.key.toLowerCase() === "l" && !empty()) void copyLink();
+      else if (e.key.toLowerCase() === "c" && !empty()) void runCopyImage();
+      else if (e.key.toLowerCase() === "l" && !empty()) void share();
       else if (e.key.toLowerCase() === "n") setLabelMode((m) => (m === "notes" ? "intervals" : "notes"));
     };
     window.addEventListener("keydown", onKey);
@@ -137,8 +170,8 @@ export default function App() {
   });
 
   return (
-    <div class="flex min-h-dvh flex-col">
-      <header class="flex h-14 items-center justify-between px-5 sm:px-8">
+    <div class="flex min-h-dvh flex-col" onClick={releaseFocus}>
+      <header class="flex h-14 items-center justify-between pl-5 pr-3 sm:pl-8 sm:pr-6">
         <span class="text-sm font-medium tracking-tight">acordes</span>
         <div class="flex items-center gap-1">
           <TextToggle
@@ -157,8 +190,8 @@ export default function App() {
         </div>
       </header>
 
-      <main class="flex flex-1 flex-col items-center justify-center px-5 pb-8 sm:px-8">
-        <ChordDisplay analysis={analysis()} />
+      <main class="flex flex-1 flex-col items-center justify-center px-3 pb-6 sm:px-8 sm:pb-8">
+        <ChordDisplay analysis={analysis()} status={status()} />
 
         <div class="mt-8 flex w-full justify-center sm:mt-10">
           <Fretboard
@@ -172,167 +205,105 @@ export default function App() {
           />
         </div>
 
-        <div class="mt-8 flex flex-wrap items-center justify-center gap-x-1 text-sm">
-          <TextButton onClick={() => strum()} disabled={empty()} icon={<path d="M6.5 4.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L7.4 4.3a.6.6 0 0 0-.9.5z" fill="currentColor" stroke="none" />}>
-            tocar
-          </TextButton>
-          <span class="text-faint">·</span>
-          <TextButton onClick={() => strum(0.12)} disabled={empty()} icon={<path d="M3 15.5h3.5v-3.5H10V8.5h3.5V5H17" stroke-linejoin="round" />}>
-            arpejar
-          </TextButton>
-          <span class="text-faint">·</span>
-          <TextButton onClick={clear} disabled={empty()} icon={<path d="M4 10a6 6 0 1 0 1.8-4.3M4 4v3h3" stroke-linejoin="round" />}>
-            limpar
-          </TextButton>
-          <span class="text-faint">·</span>
-          <CopyButton disabled={empty()} onCopy={copyImage} />
-          <span class="text-faint">·</span>
-          <CopyLinkButton disabled={empty()} onCopy={copyLink} />
+        <div class="relative mt-6 flex items-center justify-center gap-2 sm:mt-8">
+          <ActionButton onClick={() => strum()} disabled={empty()} label="Tocar (espaço)">
+            <path d="M6.5 4.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L7.4 4.3a.6.6 0 0 0-.9.5z" fill="currentColor" stroke="none" />
+          </ActionButton>
+          <ActionButton onClick={clear} disabled={empty()} label="Limpar (esc)">
+            <path d="M4 10a6 6 0 1 0 1.8-4.3M4 4v3h3" />
+          </ActionButton>
+          <ActionButton onClick={() => void share()} disabled={empty()} label="Compartilhar (l)">
+            <circle cx="14.5" cy="4.75" r="2.25" />
+            <circle cx="5.5" cy="10" r="2.25" />
+            <circle cx="14.5" cy="15.25" r="2.25" />
+            <path d="M7.45 8.87l5.1-2.99M7.45 11.13l5.1 2.99" />
+          </ActionButton>
+          <MoreMenu
+            disabled={empty()}
+            actions={[
+              { label: "Arpejar", run: () => strum(0.12) },
+              { label: "Copiar imagem", shortcut: "C", run: () => void runCopyImage() },
+            ]}
+          />
         </div>
-
       </main>
     </div>
   );
 }
 
-function TextButton(p: { onClick: () => void; disabled?: boolean; icon: JSX.Element; children: JSX.Element }) {
+function ActionButton(p: {
+  onClick: () => void;
+  disabled: boolean;
+  label: string;
+  expanded?: boolean;
+  ref?: (el: HTMLButtonElement) => void;
+  children: JSX.Element;
+}) {
   let el!: HTMLButtonElement;
   return (
     <button
-      ref={el}
+      ref={(e) => {
+        el = e;
+        p.ref?.(e);
+      }}
       type="button"
       disabled={p.disabled}
+      aria-label={p.label}
+      aria-expanded={p.expanded}
+      title={p.label}
       onClick={() => {
-        animate(el, { scale: [1, 0.92, 1] }, spring({ visualDuration: 0.25, bounce: 0.4 }));
+        animate(el, { scale: [1, 0.9, 1] }, spring({ visualDuration: 0.25, bounce: 0.4 }));
         p.onClick();
       }}
-      class="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-fg outline-none transition-opacity duration-200 hover:opacity-60 focus-visible:ring-1 focus-visible:ring-fg disabled:pointer-events-none disabled:opacity-25"
+      class="flex size-11 items-center justify-center rounded-full text-fg outline-none transition-[background-color,opacity] duration-200 hover:bg-line focus-visible:ring-1 focus-visible:ring-fg disabled:pointer-events-none disabled:opacity-35"
+      classList={{ "bg-line": p.expanded }}
     >
-      <svg viewBox="0 0 20 20" class="size-4 transition-transform duration-300 ease-out-soft group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-        {p.icon}
+      <svg viewBox="0 0 20 20" class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        {p.children}
       </svg>
-      {p.children}
     </button>
   );
 }
 
-function CopyButton(p: { disabled: boolean; onCopy: () => Promise<"copied" | "saved"> }) {
-  let el!: HTMLButtonElement;
-  let icon!: HTMLSpanElement;
-  const [state, setState] = createSignal<"idle" | "copied" | "saved">("idle");
-  let timer: number | undefined;
-
-  createEffect(
-    on(state, (_, prev) => {
-      if (prev === undefined) return;
-      animate(icon, { scale: [0.4, 1], opacity: [0, 1], rotate: [-30, 0] }, spring({ visualDuration: 0.35, bounce: 0.45 }));
-    }),
-  );
-
-  const labels = { idle: "copiar", copied: "copiado", saved: "salvo" } as const;
+/** Ações menos frequentes. Abre para cima, onde sempre há espaço. */
+function MoreMenu(p: {
+  disabled: boolean;
+  actions: { label: string; shortcut?: string; run: () => void }[];
+}) {
+  const { open, setOpen, toggle, setRoot, setTrigger, focusTrigger } = createPopover();
+  createEffect(() => p.disabled && setOpen(false));
 
   return (
-    <button
-      ref={el}
-      type="button"
-      disabled={p.disabled}
-      title="Copiar imagem do acorde (c)"
-      onClick={async () => {
-        animate(el, { scale: [1, 0.92, 1] }, spring({ visualDuration: 0.25, bounce: 0.4 }));
-        const r = await p.onCopy();
-        setState(r);
-        clearTimeout(timer);
-        timer = window.setTimeout(() => setState("idle"), 1600);
-      }}
-      class="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-fg outline-none transition-opacity duration-200 hover:opacity-60 focus-visible:ring-1 focus-visible:ring-fg disabled:pointer-events-none disabled:opacity-25"
-    >
-      <span ref={icon} class="flex">
-        <svg viewBox="0 0 20 20" class="size-4 transition-transform duration-300 ease-out-soft group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <Show
-            when={state() === "idle"}
-            fallback={<path d="M4.5 10.5l3.5 3.5 7.5-8" />}
-          >
-            <rect x="7" y="7" width="9" height="9" rx="2" />
-            <path d="M13 4.5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v7a1 1 0 0 0 1 1h.5" />
-          </Show>
-        </svg>
-      </span>
-      {/* Rótulos sobrepostos para manter a largura fixa */}
-      <span class="inline-grid text-left" aria-live="polite">
-        {(["idle", "copied", "saved"] as const).map((k) => (
-          <span
-            class="col-start-1 row-start-1 transition-[opacity,transform] duration-300 ease-out-soft"
-            style={{
-              opacity: state() === k ? 1 : 0,
-              transform: state() === k ? "translateY(0)" : state() === "idle" ? "translateY(4px)" : "translateY(-4px)",
-            }}
-            aria-hidden={state() !== k}
-          >
-            {labels[k]}
-          </span>
-        ))}
-      </span>
-    </button>
-  );
-}
-
-function CopyLinkButton(p: { disabled: boolean; onCopy: () => Promise<void> }) {
-  let el!: HTMLButtonElement;
-  let icon!: HTMLSpanElement;
-  const [copied, setCopied] = createSignal(false);
-  let timer: number | undefined;
-
-  createEffect(
-    on(copied, (_, prev) => {
-      if (prev === undefined) return;
-      animate(icon, { scale: [0.4, 1], opacity: [0, 1], rotate: [-30, 0] }, spring({ visualDuration: 0.35, bounce: 0.45 }));
-    }),
-  );
-
-  return (
-    <button
-      ref={el}
-      type="button"
-      disabled={p.disabled}
-      title="Copiar link do acorde (l)"
-      onClick={async () => {
-        animate(el, { scale: [1, 0.92, 1] }, spring({ visualDuration: 0.25, bounce: 0.4 }));
-        await p.onCopy();
-        setCopied(true);
-        clearTimeout(timer);
-        timer = window.setTimeout(() => setCopied(false), 1600);
-      }}
-      class="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-fg outline-none transition-opacity duration-200 hover:opacity-60 focus-visible:ring-1 focus-visible:ring-fg disabled:pointer-events-none disabled:opacity-25"
-    >
-      <span ref={icon} class="flex">
-        <svg viewBox="0 0 20 20" class="size-4 transition-transform duration-300 ease-out-soft group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <Show
-            when={!copied()}
-            fallback={<path d="M4.5 10.5l3.5 3.5 7.5-8" />}
-          >
-            <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 0 0-5-5l-1 1" />
-            <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 0 0 5 5l1-1" />
-          </Show>
-        </svg>
-      </span>
-      <span class="inline-grid text-left" aria-live="polite">
-        {(["idle", "copied"] as const).map((k) => {
-          const active = () => (k === "copied" ? copied() : !copied());
-          return (
-            <span
-              class="col-start-1 row-start-1 transition-[opacity,transform] duration-300 ease-out-soft"
-              style={{
-                opacity: active() ? 1 : 0,
-                transform: active() ? "translateY(0)" : k === "idle" ? "translateY(-4px)" : "translateY(4px)",
-              }}
-              aria-hidden={!active()}
-            >
-              {k === "idle" ? "link" : "copiado"}
-            </span>
-          );
-        })}
-      </span>
-    </button>
+    <div ref={setRoot}>
+      <ActionButton ref={setTrigger} onClick={toggle} disabled={p.disabled} label="Mais opções" expanded={open()}>
+        <path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.25" />
+      </ActionButton>
+      <Show when={open()}>
+        <div
+          ref={(el) => onMount(() => animate(el, { opacity: [0, 1], y: [6, 0] }, spring({ visualDuration: 0.2, bounce: 0 })))}
+          class="absolute bottom-full left-1/2 z-10 mb-2 -ml-28 w-56 rounded-xl border border-line bg-bg p-1.5 text-sm shadow-lg shadow-black/10"
+        >
+          <For each={p.actions}>
+            {(a) => (
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (e.detail === 0) focusTrigger();
+                  setOpen(false);
+                  a.run();
+                }}
+                class="flex h-10 w-full items-center justify-between rounded-lg px-2.5 text-left outline-none transition-colors duration-150 hover:bg-line focus-visible:bg-line"
+              >
+                {a.label}
+                <Show when={a.shortcut}>
+                  <kbd class="font-mono text-[11px] text-muted pointer-coarse:hidden" aria-hidden="true">{a.shortcut}</kbd>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
   );
 }
 

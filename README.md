@@ -44,11 +44,11 @@
 
 ## Funcionalidades
 
-- **Reconhecimento harmônico em tempo real** — analisa o voicing montado no braço (inversões, baixos alternativos, acordes alterados, voicings quartais, notas isoladas e intervalos) com soletração enarmônica coerente e sugestões de interpretações alternativas.
-- **Síntese de áudio integrada** — gera o som das cordas localmente com síntese Karplus–Strong via Web Audio API, permitindo **tocar** ou **arpejar** o acorde com animação de vibração nas cordas.
-- **Notas ou graus** — alterne os marcadores do braço entre o nome das notas (`B`, `F`, `A`, `D`, `G`) e suas funções/intervalos (`3`, `♭7`, `9`, `5`, `1`), com destaque visual para a tônica.
+- **Reconhecimento harmônico em tempo real** — analisa o voicing montado no braço (inversões, baixos alternativos, acordes alterados, voicings quartais, notas isoladas e intervalos) com soletração enarmônica coerente.
+- **Síntese de áudio integrada** — gera o som das cordas localmente com síntese Karplus–Strong via Web Audio API, permitindo **tocar** ou **arpejar** o acorde enquanto as cordas vibram em ondas estacionárias com harmônicos.
+- **Notas ou graus** — alterne os marcadores do braço entre o nome das notas (`B`, `F`, `A`, `D`, `G`) e suas funções/intervalos (`3`, `♭7`, `9`, `5`, `1`), com destaque visual para a tônica. A ponta de cada corda mostra sempre a outra informação.
 - **Exportação como imagem (PNG)** — gera um diagrama vertical pronto para compartilhar ou colar em cifras; copia direto para a área de transferência (ou faz download automático quando o navegador não suporta clipboard de imagem).
-- **Compartilhamento direto por URL** — sincroniza o acorde montado na query string em formato de tablatura (ex.: `?v=x23233` para `G9/B`) com botão dedicado para copiar o link.
+- **Compartilhamento direto por URL** — sincroniza o acorde montado na query string em formato de tablatura (ex.: `?v=x23233` para `G9/B`) com botão que abre o compartilhamento do sistema (ou copia o link, quando o navegador não oferece esse recurso).
 - **PWA 100% offline** — instalável no desktop e mobile, com Service Worker (Workbox) e fontes Geist empacotadas localmente para funcionar sem conexão.
 - **Tema claro e escuro** — acompanha automaticamente a preferência do sistema operacional com alternância manual persistida no navegador.
 - **Proporção real das casas** — o espaçamento entre trastes segue a razão acústica $2^{-1/12}$ de um braço real.
@@ -60,7 +60,7 @@
 | <kbd>Espaço</kbd> | Toca o acorde atual |
 | <kbd>Esc</kbd> ou <kbd>Backspace</kbd> | Limpa o braço |
 | <kbd>C</kbd> | Copia (ou baixa) o diagrama do acorde em PNG |
-| <kbd>L</kbd> | Copia o link direto para o acorde atual |
+| <kbd>L</kbd> | Compartilha o link do acorde atual (ou o copia, sem suporte do navegador) |
 | <kbd>N</kbd> | Alterna a exibição entre notas e graus |
 
 ## Como executar
@@ -94,6 +94,8 @@ src/
 ├── audio.ts                 # Síntese de corda dedilhada (Karplus–Strong)
 ├── chordImage.ts            # Renderização do diagrama de acorde em PNG (Canvas)
 ├── urlState.ts              # Serialização do acorde na URL (?v=x23233)
+├── stringWave.ts            # Onda estacionária das cordas (soma de harmônicos)
+├── popover.ts               # Abertura e fechamento do menu (toque fora, Esc)
 ├── fx.ts                    # Helpers de animação e formatação de acidentes (♯/♭)
 └── components/
     ├── Fretboard.tsx        # Braço interativo com trastes proporcionais e vibração

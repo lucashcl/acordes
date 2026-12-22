@@ -1,6 +1,7 @@
-import { For, createEffect, createMemo, on, onMount } from "solid-js";
+import { For, createEffect, createMemo, on, onCleanup, onMount } from "solid-js";
 import { animate } from "motion";
 import { FRETS, STRING_LABELS, TUNING, noteName, type Voicing } from "../theory";
+import { REST_PATH, WAVE_MID, isSilent, wavePath } from "../stringWave";
 import { reducedMotion, spring, splitAcc, tween } from "../fx";
 
 // Larguras das casas seguem a razão 2^(-1/12) de um braço real
@@ -30,19 +31,56 @@ const Acc = (p: { text: string }) => (
 );
 
 export function Fretboard(props: Props) {
-  const stringEls: HTMLDivElement[] = [];
+  const stringEls: SVGPathElement[] = [];
 
   onMount(() => {
+    // Instantes (ms) do ataque em curso e do próximo, já agendado, de cada corda
+    const started: (number | undefined)[] = [];
+    const queued: (number | undefined)[] = [];
+    let raf = 0;
+
+    const frame = (now: number) => {
+      let active = false;
+      stringEls.forEach((el, s) => {
+        if (queued[s] !== undefined && now >= queued[s]) {
+          started[s] = queued[s];
+          queued[s] = undefined;
+        }
+        if (queued[s] !== undefined) active = true;
+        const start = started[s];
+        if (start === undefined) return;
+        const fret = props.voicing[s] ?? null;
+        const t = (now - start) / 1000;
+        if (fret === null || isSilent(s, t)) {
+          started[s] = undefined;
+          el.setAttribute("d", REST_PATH);
+          el.setAttribute("shape-rendering", "crispEdges");
+          return;
+        }
+        active = true;
+        el.setAttribute("d", wavePath(s, fret ? center(fret) : 0, t));
+        el.setAttribute("shape-rendering", "auto");
+      });
+      raf = active ? requestAnimationFrame(frame) : 0;
+    };
+
     props.registerVibrate((s, delay = 0) => {
-      const el = stringEls[s];
-      if (!el || reducedMotion) return;
-      const a = 1.6 - s * 0.15;
-      animate(el, { y: [0, -a, a * 0.8, -a * 0.5, a * 0.3, 0] }, { duration: 0.5, delay, ease: "easeOut" });
+      if (reducedMotion) return;
+      queued[s] = performance.now() + delay * 1000;
+      if (!raf) raf = requestAnimationFrame(frame);
     });
+    onCleanup(() => cancelAnimationFrame(raf));
   });
 
   const usedFrets = createMemo(() => new Set(props.voicing.filter((f): f is number => !!f)));
   const infoAt = (s: number, f: number | null) => props.rolesByPc.get((TUNING[s]! + (f ?? 0)) % 12);
+
+  const labelAt = (s: number, mode: LabelMode) => {
+    const fret = props.voicing[s] ?? null;
+    const info = fret === null ? undefined : infoAt(s, fret);
+    return info ? (mode === "notes" ? info.note : info.role) : "";
+  };
+  const otherMode = () => (props.labelMode === "notes" ? "intervals" : "notes");
 
   return (
     <div class="w-full max-w-[680px] select-none [--row:40px] sm:[--row:46px]">
@@ -50,7 +88,14 @@ export function Fretboard(props: Props) {
         {/* Soltas / abafadas */}
         <div class="flex w-9 shrink-0 flex-col sm:w-11" role="group" aria-label="Cordas soltas e abafadas">
           <For each={ROWS}>
-            {(s) => <OpenToggle string={s} fret={props.voicing[s] ?? null} onClick={() => props.onToggleOpen(s)} />}
+            {(s) => (
+              <OpenToggle
+                string={s}
+                fret={props.voicing[s] ?? null}
+                label={labelAt(s, props.labelMode)}
+                onClick={() => props.onToggleOpen(s)}
+              />
+            )}
           </For>
         </div>
 
@@ -72,11 +117,24 @@ export function Fretboard(props: Props) {
               const fret = () => props.voicing[s] ?? null;
               return (
                 <div class="relative" style={{ height: "var(--row)" }}>
-                  <div
-                    ref={(el) => (stringEls[s] = el)}
-                    class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-fg transition-opacity duration-300"
-                    style={{ height: `${THICKNESS[s]}px`, opacity: fret() === null ? 0.18 : 0.75 }}
-                  />
+                  <svg
+                    viewBox={`0 0 100 ${WAVE_MID * 2}`}
+                    preserveAspectRatio="none"
+                    class="pointer-events-none absolute inset-x-0 top-1/2 w-full -translate-y-1/2 overflow-visible transition-opacity duration-300"
+                    style={{ height: `${WAVE_MID * 2}px`, opacity: fret() === null ? 0.18 : 0.75 }}
+                    aria-hidden="true"
+                  >
+                    <path
+                      ref={(el) => (stringEls[s] = el)}
+                      d={REST_PATH}
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width={THICKNESS[s]}
+                      stroke-linejoin="round"
+                      shape-rendering="crispEdges"
+                      vector-effect="non-scaling-stroke"
+                    />
+                  </svg>
 
                   <div class="absolute inset-0 grid" style={{ "grid-template-columns": GRID_COLS }}>
                     <For each={FRET_NUMS}>
@@ -108,10 +166,15 @@ export function Fretboard(props: Props) {
             }}
           </For>
         </div>
+
+        {/* Na ponta de cada corda, o que o marcador não mostra: grau ou nota */}
+        <div class="w-9 shrink-0 sm:w-11" aria-hidden="true">
+          <For each={ROWS}>{(s) => <EndLabel text={labelAt(s, otherMode())} root={labelAt(s, "intervals") === "1"} />}</For>
+        </div>
       </div>
 
       {/* Números das casas */}
-      <div class="mt-2 flex">
+      <div class="flex">
         <div class="w-9 shrink-0 sm:w-11" />
         <div class="relative h-4 flex-1">
           <For each={FRET_NUMS}>
@@ -126,7 +189,25 @@ export function Fretboard(props: Props) {
             )}
           </For>
         </div>
+        <div class="w-9 shrink-0 sm:w-11" />
       </div>
+    </div>
+  );
+}
+
+function EndLabel(p: { text: string; root: boolean }) {
+  let el!: HTMLSpanElement;
+  createEffect(
+    on(
+      () => p.text,
+      (t) => t && animate(el, { opacity: [0, 1] }, tween({ duration: 0.25 })),
+    ),
+  );
+  return (
+    <div class="flex items-center justify-center font-mono text-[11px] leading-none sm:text-xs" style={{ height: "var(--row)" }}>
+      <span ref={el} classList={{ "text-fg": p.root, "text-muted": !p.root }}>
+        <Acc text={p.text} />
+      </span>
     </div>
   );
 }
@@ -190,9 +271,9 @@ function Dot(p: {
   );
 }
 
-function OpenToggle(p: { string: number; fret: number | null; onClick: () => void }) {
-  let o!: SVGCircleElement;
-  let x!: SVGGElement;
+function OpenToggle(p: { string: number; fret: number | null; label: string; onClick: () => void }) {
+  let o!: HTMLSpanElement;
+  let x!: SVGSVGElement;
   const state = () => (p.fret === null ? "muted" : p.fret === 0 ? "open" : "fretted");
 
   const apply = (s: string, instant: boolean) => {
@@ -211,17 +292,17 @@ function OpenToggle(p: { string: number; fret: number | null; onClick: () => voi
       style={{ height: "var(--row)" }}
       aria-label={`Corda ${6 - p.string} (${STRING_LABELS[p.string]}): ${state() === "open" ? "solta" : state() === "muted" ? "abafada" : "presa"}`}
     >
-      <svg
-        viewBox="0 0 20 20"
-        class="size-4 overflow-visible rounded-full text-fg transition-transform duration-150 group-hover:scale-110 group-focus-visible:ring-1 group-focus-visible:ring-fg group-active:scale-90"
-        fill="none"
-        stroke="currentColor"
-      >
-        <circle ref={o} cx="10" cy="10" r="6.5" stroke-width="1.5" style={{ "transform-origin": "10px 10px" }} />
-        <g ref={x} class="text-muted" stroke-width="1.5" stroke-linecap="round" style={{ "transform-origin": "10px 10px" }}>
+      <span class="relative flex size-6 items-center justify-center rounded-full transition-transform duration-150 group-hover:scale-110 group-focus-visible:ring-1 group-focus-visible:ring-fg group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-bg group-active:scale-90 sm:size-7">
+        <span
+          ref={o}
+          class="absolute inset-0 flex items-center justify-center rounded-full border-[1.5px] border-fg font-mono text-[10px] font-medium leading-none sm:text-[11px]"
+        >
+          <Acc text={state() === "open" ? p.label : ""} />
+        </span>
+        <svg ref={x} viewBox="0 0 20 20" class="size-4 text-muted" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
           <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
-        </g>
-      </svg>
+        </svg>
+      </span>
     </button>
   );
 }

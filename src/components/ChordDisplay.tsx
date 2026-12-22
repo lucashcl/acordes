@@ -34,7 +34,7 @@ function weight(n: ChordName) {
   return rootLen + q + p + b;
 }
 
-export function ChordDisplay(props: { analysis: Analysis }) {
+export function ChordDisplay(props: { analysis: Analysis; status: string }) {
   const nameOf = () => {
     const a = props.analysis;
     return a.kind === "empty" ? null : a.kind === "chord" ? a.best.name : a.name;
@@ -45,19 +45,19 @@ export function ChordDisplay(props: { analysis: Analysis }) {
   });
   const [names, removeName] = useLayers(nameKey, nameOf);
 
+  // O nome do acorde basta; a legenda serve ao braço vazio, notas, intervalos e confirmações
   const caption = createMemo(() => {
     const a = props.analysis;
+    if (props.status) return props.status;
     if (a.kind === "empty") return "toque nas casas para montar um acorde";
-    if (a.kind !== "chord") return a.caption;
-    const parts = [a.quartal ? "quartal" : "", a.caption ?? "", a.alternatives.length ? `ou ${a.alternatives.join(", ")}` : ""];
-    return parts.filter(Boolean).join("  ·  ");
+    return a.kind === "chord" ? "" : a.caption;
   });
   const [captions, removeCaption] = useLayers(caption, caption);
 
-  const tones = createMemo(() => {
+  const tones = () => {
     const a = props.analysis;
-    return a.kind === "empty" ? [] : a.tones.map((t) => `${t.note}|${t.role}`);
-  });
+    return a.kind === "empty" ? "" : a.tones.map((t) => `${t.note} (${t.role})`).join(", ");
+  };
 
   return (
     <div class="flex w-full max-w-[680px] flex-col items-center">
@@ -67,7 +67,7 @@ export function ChordDisplay(props: { analysis: Analysis }) {
         </For>
       </div>
 
-      <div class="relative h-5 w-full">
+      <div class="relative mt-2 h-5 w-full sm:mt-0" aria-live="polite">
         <For each={captions()}>
           {(l) => {
             let el!: HTMLDivElement;
@@ -84,9 +84,8 @@ export function ChordDisplay(props: { analysis: Analysis }) {
         </For>
       </div>
 
-      <div class="mt-5 flex h-9 items-center justify-center gap-4 sm:gap-5">
-        <For each={tones()}>{(t, i) => <Tone value={t} index={i()} />}</For>
-      </div>
+      {/* Visualmente, notas e graus ficam no próprio braço */}
+      <p class="sr-only">{tones()}</p>
     </div>
   );
 }
@@ -139,24 +138,6 @@ function NameLayer(p: { name: ChordName | null; leaving: boolean; onGone: () => 
           </Show>
         </h1>
       </Show>
-    </div>
-  );
-}
-
-function Tone(p: { value: string; index: number }) {
-  let el!: HTMLDivElement;
-  const [note, role] = p.value.split("|") as [string, string];
-  onMount(() =>
-    animate(el, { opacity: [0, 1], y: [6, 0] }, spring({ visualDuration: 0.35, bounce: 0.2, delay: p.index * 0.03 })),
-  );
-  return (
-    <div ref={el} class="flex min-w-6 flex-col items-center gap-1 font-mono leading-none">
-      <span class="text-[13px]">
-        <Acc text={note} />
-      </span>
-      <span class="text-[10px] text-muted">
-        <Acc text={role} />
-      </span>
     </div>
   );
 }

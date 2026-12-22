@@ -15,7 +15,7 @@
   color-scheme: light;
   --bg: #fbfbfa;
   --fg: #171717;
-  --muted: #8a8a87;
+  --muted: #6e6e6b;
   --faint: #c9c9c5;
   --line: #e6e6e3;
 }
@@ -25,7 +25,7 @@
     color-scheme: dark;
     --bg: #0f0f0f;
     --fg: #ededec;
-    --muted: #7d7d7a;
+    --muted: #8b8b88;
     --faint: #3d3d3b;
     --line: #262625;
   }
@@ -35,7 +35,7 @@
   color-scheme: dark;
   --bg: #0f0f0f;
   --fg: #ededec;
-  --muted: #7d7d7a;
+  --muted: #8b8b88;
   --faint: #3d3d3b;
   --line: #262625;
 }
